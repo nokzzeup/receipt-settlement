@@ -10,6 +10,8 @@ import path from 'node:path'
 import { ROOT, isWindows } from '../lib.mjs'
 
 export const PORTABLE_PYTHON_VERSION = '3.13.15'
+// 3.14 이상: PaddleOCR(paddlepaddle)가 아직 지원 안 함 / 3.15: pydantic도 미지원
+export const SUPPORTED_PYTHON = ['3.13', '3.12']
 const UV_VERSION = '0.12.21'
 // https://github.com/astral-sh/uv/releases/download/0.12.21/<파일>.sha256 값
 const UV_ASSETS = {
@@ -28,6 +30,43 @@ const UV_ENV = {
   UV_PYTHON_INSTALL_DIR: PYTHON_DIR,
   UV_CACHE_DIR: path.join(TOOLS, 'uv-cache'),
   UV_NO_CONFIG: '1',
+}
+
+/** 그 Python의 버전 ("3.13"). 실행이 안 되면 null */
+export function pythonVersion(command, args = []) {
+  const result = spawnSync(command, [...args, '-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], {
+    encoding: 'utf8',
+  })
+  if (result.error || result.status !== 0) return null
+  return result.stdout.trim()
+}
+
+const SYSTEM_PYTHON_CANDIDATES = isWindows
+  ? [['py', ['-3.13']], ['py', ['-3.12']], ['python', []], ['python3', []]]
+  : [['python3.13', []], ['python3.12', []], ['python3', []], ['python', []]]
+
+/**
+ * 컴퓨터에 설치된 Python 중 쓸 수 있는 것(3.13·3.12). 없으면 found = null
+ * unsupported: 찾았지만 못 쓰는 버전들 (안내 문구용). candidates·versionOf는 테스트용
+ */
+export function findSystemPython({ candidates = SYSTEM_PYTHON_CANDIDATES, versionOf = pythonVersion } = {}) {
+  const unsupported = new Set()
+  for (const [command, args] of candidates) {
+    const version = versionOf(command, args)
+    if (!version) continue
+    if (SUPPORTED_PYTHON.includes(version)) return { found: { command, args, version }, unsupported: [...unsupported] }
+    unsupported.add(version)
+  }
+  return { found: null, unsupported: [...unsupported] }
+}
+
+/** 휴대용 Python을 이미 .tools/python 에 받아뒀는지 (uv가 cpython-<버전>-<플랫폼> 폴더로 설치) */
+export function hasPortablePython(dir = PYTHON_DIR) {
+  try {
+    return readdirSync(dir).some((entry) => entry.startsWith(`cpython-${PORTABLE_PYTHON_VERSION}-`))
+  } catch {
+    return false
+  }
 }
 
 function findFile(dir, name) {

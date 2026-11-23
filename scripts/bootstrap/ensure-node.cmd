@@ -2,9 +2,10 @@
 rem Called with CALL from start-windows.bat (shares its environment).
 rem Makes sure Node.js 22.22 or newer can be used:
 rem   1) Node.js already installed and new enough -> use it
-rem   2) otherwise download the official portable Node.js zip from nodejs.org into .tools\
+rem   2) otherwise ASK, then download the official portable Node.js zip from nodejs.org into .tools\
 rem      (checked with SHA-256, no admin rights, nothing installed system-wide)
 rem      and put it first on PATH for this window only.
+rem      Enter or Y = download, N = stop (exit code 1). No console input (EOF) = download.
 rem Needs Windows 10 (1803) or newer for curl.exe and tar.exe.
 rem KEEP THIS FILE ASCII-ONLY: cmd.exe reads .cmd files in the OS code page (cp949).
 
@@ -33,8 +34,25 @@ if errorlevel 1 goto old_windows
 where tar.exe >nul 2>nul
 if errorlevel 1 goto old_windows
 echo.
-echo Node.js was not found. Downloading portable Node.js %BOOT_NODE_VERSION% (about 30 MB, first time only).
-echo It goes into the .tools folder of this project. Nothing is installed on the PC.
+echo Node.js 22.22 or newer was not found on this PC.
+echo A portable Node.js %BOOT_NODE_VERSION% (about 30 MB) can be downloaded into the .tools folder of this project.
+echo Nothing is installed on the PC and no admin rights are needed.
+
+:ask_node
+set "BOOT_ANSWER="
+set /p "BOOT_ANSWER=Download it now? [Y/n] "
+if not defined BOOT_ANSWER goto download_node
+rem drop quotes so the IF lines below cannot break
+set "BOOT_ANSWER=%BOOT_ANSWER:"=%"
+if /i "%BOOT_ANSWER%"=="y" goto download_node
+if /i "%BOOT_ANSWER%"=="yes" goto download_node
+if /i "%BOOT_ANSWER%"=="n" goto node_declined
+if /i "%BOOT_ANSWER%"=="no" goto node_declined
+echo Please type Y or N. (If Korean letters appear, press the Han/Eng key first.)
+goto ask_node
+
+:download_node
+echo Downloading portable Node.js %BOOT_NODE_VERSION% (first time only)...
 if not exist "%BOOT_TOOLS%" mkdir "%BOOT_TOOLS%"
 set "BOOT_ZIP=%BOOT_TOOLS%\%BOOT_NODE_NAME%.zip"
 set "BOOT_TMP=%BOOT_TOOLS%\tmp-node"
@@ -55,6 +73,12 @@ del "%BOOT_ZIP%"
 set "PATH=%BOOT_NODE_DIR%;%PATH%"
 echo Using portable Node.js %BOOT_NODE_VERSION% (.tools\%BOOT_NODE_NAME%)
 exit /b 0
+
+:node_declined
+echo.
+echo Node.js was not downloaded, so this cannot start.
+echo Run this again and answer Y, or install Node.js 24 LTS from https://nodejs.org yourself.
+exit /b 1
 
 :old_windows
 echo [ERROR] curl.exe or tar.exe is missing (Windows 10 1803 or newer is needed).

@@ -1,20 +1,23 @@
-// npm run setup:ocr — 실제 OCR(PaddleOCR) 설치. 팀 공용 서버로 쓰는 PC와 OCR 담당만 하면 된다
+// npm run setup:ocr — 실제 OCR(PaddleOCR) 설치. 보통은 start 파일이 물어보고 이걸 부른다 (메뉴 3번도 이것)
 //
 // 1) 기본 준비(setup)가 됐는지 → 안 됐으면 먼저
 // 2) 이 컴퓨터용 설치 파일이 있는지 (Windows x64, Apple Silicon Mac, Linux x64)
 //    Windows는 Microsoft Visual C++ 재배포 패키지도 확인 (없으면 설치해도 DLL 에러로 못 켬 — app/ocr/winprereq.py)
+//    → 없으면 물어보고 Microsoft 공식 파일로 설치 (bootstrap/vcredist.mjs, 관리자 확인 창 한 번)
 // 3) 서버가 꺼져 있는지 (켜진 채로 패키지를 바꾸면 Windows에서 설치가 깨짐)
 // 4) 패키지 설치 (backend/requirements-ocr.txt, 내려받는 양 약 300MB — 몇 분 걸림)
 // 5) 자가 진단: 모델 파일(약 25MB) 받기 + 시험 이미지 인식
 // 6) .env 의 OCR_ENGINE 을 paddle 로 바꿈 → 다음 실행부터 업로드하면 실제로 인식
 //
-// OCR_ENGINE=paddle 인데 설치가 안 돼 있으면 더블클릭 실행(start 파일 — 1번·2번 모두)이 이 스크립트를 자동으로 부른다
+// 더블클릭 실행(start 파일)이 실제 OCR이 없으면 물어보고 이 스크립트를 부른다 (prepare.mjs). 메뉴 3번도 이것
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { VC_REDIST_URL, offerVcRuntime } from './bootstrap/vcredist.mjs'
 import {
   BACKEND,
   DEV_PORTS,
+  OCR_PLATFORMS,
   ROOT,
   SERVER_PORTS,
   VENV_PYTHON,
@@ -24,9 +27,6 @@ import {
   printProjectLocationWarnings,
   writeOcrStamp,
 } from './lib.mjs'
-
-// paddlepaddle 3.3.1 설치 파일(wheel)이 있는 조합 (2026-10-08 PyPI 확인)
-const SUPPORTED = new Set(['win32-x64', 'darwin-arm64', 'linux-x64'])
 
 const PYTHON_ENV = { ...process.env, PYTHONUTF8: '1', PYTHONUNBUFFERED: '1' }
 
@@ -53,7 +53,7 @@ function switchEnvToPaddle() {
 console.log('\n=== 실제 OCR(PaddleOCR) 설치 ===')
 
 const platform = `${process.platform}-${process.arch}`
-if (!SUPPORTED.has(platform)) {
+if (!OCR_PLATFORMS.has(platform)) {
   fail(
     `이 컴퓨터(${platform})용 PaddleOCR 설치 파일이 없어요 (Intel Mac·ARM 윈도우 등).\n` +
       '        → 이 PC는 OCR_ENGINE=mock 으로 개발하고, 실제 인식은 공용 서버 PC에서 확인하세요.',
@@ -72,11 +72,19 @@ if (!isSetupUpToDate()) {
 
 // Windows: PaddleOCR가 쓰는 C++ 런타임(Visual C++ 재배포 패키지)이 없으면 설치해도 못 켠다 → 300MB 받기 전에 확인
 if (process.platform === 'win32') {
-  const ready = step('[확인] Microsoft Visual C++ 재배포 가능 패키지', VENV_PYTHON, ['-m', 'app.ocr.winprereq'], {
-    cwd: BACKEND,
-    env: PYTHON_ENV,
-  })
-  if (!ready) fail('위 주소에서 받아 설치한 뒤 다시 실행하세요: npm run setup:ocr')
+  const runtimeReady = () =>
+    step('[확인] Microsoft Visual C++ 재배포 가능 패키지', VENV_PYTHON, ['-m', 'app.ocr.winprereq'], {
+      cwd: BACKEND,
+      env: PYTHON_ENV,
+    })
+  let ready = runtimeReady()
+  if (!ready && (await offerVcRuntime({ alreadyChecked: true }))) ready = runtimeReady()
+  if (!ready) {
+    fail(
+      'Visual C++ 재배포 가능 패키지가 없어서 실제 OCR을 설치하지 않았어요.\n' +
+        `        → ${VC_REDIST_URL} 를 받아 설치한 뒤 다시 하세요 (start 파일 메뉴 3번, 또는 npm run setup:ocr)`,
+    )
+  }
 }
 
 await ensurePortsFree([...DEV_PORTS, ...SERVER_PORTS])
@@ -102,4 +110,8 @@ if (!works) {
 writeOcrStamp()
 switchEnvToPaddle()
 console.log('\n실제 OCR 준비 완료! .env 의 OCR_ENGINE 을 paddle 로 바꿨어요 (되돌리려면 mock).')
-console.log('이제 서버를 켜고(start 파일 1번·2번, npm run dev·serve) 영수증을 올리면 실제로 인식합니다. 한 장에 몇 초 걸려요.\n')
+if (process.env.SETUP_CALLED_BY_LAUNCHER) {
+  console.log('') // 더블클릭 실행 파일이 부른 경우 → 이어서 실행
+} else {
+  console.log('이제 서버를 켜고(start 파일 1번·2번, npm run dev·serve) 영수증을 올리면 실제로 인식합니다. 한 장에 몇 초 걸려요.\n')
+}

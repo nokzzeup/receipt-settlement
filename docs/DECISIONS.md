@@ -197,6 +197,26 @@
 - 메뉴에서 Ctrl+C = 아무것도 안 켜고 닫기. 입력이 없으면(파이프·자동 실행) 1번. 고른 뒤엔 창 제목이 모드 이름으로 바뀜 (둘을 동시에 켰을 때 구분)
 - npm 명령은 그대로: `npm start`(개인 로컬), `npm run serve`(팀 공용 서버)
 
+### 빠진 것 물어보고 설치 (2026-11-14)
+- 목표: GitHub에서 소스만 받은 새 PC에서 **start 파일만 더블클릭**하면 되게. 빠진 게 있으면 목록을 보여주고 **물어본 뒤** 설치 (Enter = 예). `npm run setup:ocr` 같은 명령을 칠 일이 없게 (PowerShell 실행 정책 에러도 피함)
+  - 전에는 Node.js·Python·패키지는 묻지 않고 자동, 실제 OCR은 `.env`가 `paddle`일 때만 자동이라 새 PC는 가짜 인식으로 켜졌고, VC++가 없으면 링크만 띄우고 실패했다
+- **묻는 건 맨 앞에 몰아서**, 설치는 그 뒤에 이어서 → 설치 중간에 자리를 비워도 됨 (`scripts/prepare.mjs`, 메뉴 1번·2번 공통)
+- Node.js: `.bat` 단계라 **영어로** 묻는다 (`ensure-node.cmd`는 ASCII 전용 유지). Mac(`ensure-node.sh`)은 한글
+- 기본 준비(Python·패키지·DB): 처음인데 거절하면 켤 수 없어서 안내 후 종료(Enter 대기 — Windows는 창이 바로 닫히므로), 패키지 목록만 바뀐 거면 거절해도 그대로 켬
+- 실제 OCR (`decideOcr` 표, `scripts/tests/prepare.test.mjs`)
+  - 2번 팀 서버: 없으면 **켤 때마다** 물어봄 (서버는 실제 인식이 핵심)
+  - 1번 개인 로컬: **한 번만** 묻고 `아니요`면 `.tools/ocr-skip.txt`에 기억 (화면만 개발하는 PC는 필요 없음)
+  - `.env`가 이미 `OCR_ENGINE=paddle`이면 모드와 상관없이 물어봄 / 설치돼 있는데 `mock`이면 안 물어봄 (일부러 끈 것)
+  - 메뉴 `3) 실제 OCR 설치` 추가 (마음이 바뀌었을 때, 끝나면 메뉴로 돌아옴). 메뉴에 지금 상태 표시
+  - 설치에 실패해도 실행은 계속 (OCR 없이), 대신 Enter를 눌러야 넘어가서 에러를 놓치지 않게. 이때 상태 줄은 "첫 업로드 때 불러옴" 대신 "직접 입력"
+- Windows **VC++ 재배포 패키지**: 없으면 물어보고 Microsoft 공식 상시 링크(`aka.ms/vc14`)에서 받아 설치 (`scripts/bootstrap/vcredist.mjs`)
+  - 관리자 권한이 필요해서 UAC 창을 띄워야 함 → PowerShell `Start-Process -Verb RunAs` (명령은 `-EncodedCommand`로 넘겨서 `.ps1` 실행 정책·인코딩 문제 없음)
+  - 실행 전에 Authenticode 서명이 유효하고 `O=Microsoft Corporation`인지 확인. `/install /passive /norestart`, 설치 후 DLL 다시 확인
+  - UAC 창은 사람이 `예`를 눌러야 해서 **설치 순서 맨 앞** (자리를 비우기 전에)
+- 입력: Enter = 예, `y`/`n` 외에 한/영 키가 한글일 때(`ㅛ`·`ㅜ`)와 `ㅇ`/`ㄴ`·예/아니요도 받음 (`scripts/ask.mjs`)
+- 입력 창이 아니면(자동 실행) **예전과 같게**: setup은 하고, 실제 OCR은 `.env`가 `paddle`일 때만, VC++는 안 함(UAC에 사람이 필요). 거절 기억도 안 남김
+- 테스트: `npm run test:scripts` (node:test — 입력 해석, OCR 판단 표, Python 고르기, VC++ 확인·명령, 상태 줄)
+
 ### 실행 구조
 - 루트 `package.json`의 npm 명령 하나로 백엔드와 프론트를 같이 실행 (`concurrently`, Ctrl+C 한 번에 둘 다 종료)
 - 더블클릭 실행 파일(`start-windows.bat`, `start-mac.command`): 패키지 목록(requirements·package-lock)의 지문을 `backend/.venv/setup-stamp.txt`에 남겨두고, 바뀌었으면 실행 전에 setup을 자동으로 다시 한다 → `git pull` 후에도 더블클릭만 하면 됨

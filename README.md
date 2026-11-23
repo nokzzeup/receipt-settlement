@@ -21,8 +21,9 @@
 
 **1. Git** — https://git-scm.com (Windows 설치 옵션은 전부 기본값)
 
-**2. Node.js·Python — 따로 설치 안 해도 됨 (자동)**
-- 더블클릭 실행 파일(아래 "매일: 실행")이 처음 실행될 때 없으면 **이 프로젝트의 `.tools` 폴더에 자동으로 받는다**
+**2. Node.js·Python — 따로 설치 안 해도 됨**
+- 더블클릭 실행 파일(아래 "매일: 실행")이 처음 실행될 때 없으면 **물어보고 이 프로젝트의 `.tools` 폴더에 받는다** (Enter = 예)
+  - Node.js를 묻는 줄은 영어로 나온다: `Download it now? [Y/n]` (.bat 파일은 한글이 깨져서). 나머지 질문은 한글
   - Node.js 24 LTS(휴대용, nodejs.org 공식 파일) / Python 3.13(휴대용, uv로 설치) — 받은 파일은 SHA-256으로 확인
   - **관리자 권한 필요 없음**, 컴퓨터에 설치되지 않고 PATH·레지스트리도 안 건드림. 지우려면 `.tools` 폴더만 지우면 됨
   - 처음 한 번 인터넷으로 약 100MB를 받느라 몇 분 더 걸린다. Windows는 10(1803) 이상 필요(curl·tar 내장)
@@ -40,7 +41,8 @@ cd receipt-settlement
   `C:\dev` 같은 곳에서 받기 (`mkdir C:\dev` → `cd C:\dev` → 위 명령). OneDrive는 설치 파일 수만 개(약 2GB)를 계속 동기화하고,
   한글 경로는 일부 도구(PaddleOCR 등)가 못 여는 경우가 있음. 이런 위치면 실행 창에 `[주의] 프로젝트 폴더 위치`가 뜬다
 
-**4. 실행** — 아래 "매일: 실행"과 같음. 처음 한 번은 설치(Node.js·Python이 없으면 그것부터, 파이썬 가상환경·패키지·DB·프론트 패키지)를 자동으로 하느라 몇 분 걸린다.
+**4. 실행** — 아래 "매일: 실행"과 같음. 처음 한 번은 빠진 것(Node.js·Python, 파이썬 가상환경·패키지·DB·프론트 패키지, 실제 OCR)을
+**목록으로 보여주고 물어본 뒤** 설치하느라 몇 분 걸린다. Enter만 누르면 되고, 묻는 건 맨 앞에서 끝나니 그다음엔 자리를 비워도 된다.
 
 ---
 
@@ -55,15 +57,19 @@ cd receipt-settlement
 ```
   1) 개인 로컬    — 이 PC에서만 접속 (개발·테스트용, 데이터: backend/data)
   2) 팀 공용 서버 — 폰·다른 PC에서도 접속 (이 PC를 켜두기, 데이터: server-data)
+  3) 실제 OCR 설치 — 영수증 사진의 글자 인식 (지금: 설치 안 됨)
 ```
 - **1번 개인 로컬**: 서버가 다 뜨면 **브라우저가 자동으로** http://127.0.0.1:5173 을 연다 (localhost:5173도 같음) → 화면 맨 위 **`DEV · 백엔드: API ok · DB ok`** 확인
 - **2번 팀 공용 서버**: 보통 서버 노트북에서만 고른다 → 아래 "팀 공용 서버"
-- 처음이거나 `git pull`로 패키지가 바뀌었으면 **설치부터 자동으로** 한다
+- **3번 실제 OCR 설치**: 사진의 글자를 실제로 읽는 PaddleOCR 설치 (이미 있으면 다시 확인). 끝나면 메뉴로 돌아온다 → 아래 "실제 OCR"
+- 빠진 게 있으면(처음 실행, `git pull`로 패키지가 바뀜, 실제 OCR 없음) **켜기 전에 보여주고 물어본 뒤** 설치한다 (Enter = 예)
+  - 처음인데 설치를 안 하면 켤 수 없어서 닫힌다. 업데이트만 안 하면 그대로 켜진다
+  - 한/영 키가 한글이라 `ㅛ`·`ㅜ`가 써져도 예/아니요로 알아듣는다
 - 이미 켜져 있을 때 또 실행해서 같은 번호를 고르면 브라우저만 다시 연다
 - 실패하면 창이 `계속하려면 아무 키나 누르십시오`에서 멈춘다 → **그 위의 메시지**를 복사해서 공유
 - **끄기: 그 검은 창(터미널)을 닫기**
 - Mac에서 처음 더블클릭할 때 "확인되지 않은 개발자" 경고가 뜨면: 파일 우클릭 → 열기
-- 번호를 안 묻고 바로 켜기: `start-windows.bat server` / `./start-mac.command server` (`dev`도 됨) — Windows 바로 가기 만드는 법은 아래 "팀 공용 서버"
+- 번호를 안 묻고 바로 켜기: `start-windows.bat server` / `./start-mac.command server` (`dev`·`ocr`도 됨) — Windows 바로 가기 만드는 법은 아래 "팀 공용 서버"
 
 ### 터미널에서
 ```
@@ -94,7 +100,8 @@ git push                       # 거절되면 git pull 후 다시 push
 | `npm run dev:host` | 폰에서도 접속 가능하게 실행 (아래 "폰에서 테스트") |
 | `npm run serve` | 팀 공용 서버로 실행 (더블클릭 → 2번과 같음, 아래 "팀 공용 서버") |
 | `npm test` | 백엔드 테스트 |
-| `npm run setup:ocr` | 실제 OCR(PaddleOCR) 설치 — 공용 서버 PC·OCR 담당만 (아래 "실제 OCR") |
+| `npm run test:scripts` | 실행 스크립트(`scripts/`) 테스트 — 설치 질문·OCR 판단 등 |
+| `npm run setup:ocr` | 실제 OCR(PaddleOCR) 설치 — 더블클릭 → 3번과 같음 (아래 "실제 OCR") |
 | `npm run ocr:eval` | OCR + 파싱 정확도 채점 (`dataset/` 사진 + 정답) |
 | `npm run db:revision "add xxx"` | 모델 수정 후 마이그레이션 생성 → **생성된 파일 꼭 읽어보기** |
 | `npm run db:upgrade` | 마이그레이션 적용 (`npm run dev`가 시작할 때 자동으로 함) |
@@ -188,18 +195,19 @@ git push                       # 거절되면 git pull 후 다시 push
 
 ## 실제 OCR (PaddleOCR)
 
-기본은 **가짜 OCR(Mock)** — 어떤 사진을 올려도 고정 샘플이 채워진다. 설치할 것이 없어서 화면·API 개발은 이걸로 충분.
-실제 인식은 **공용 서버로 쓰는 PC**와 **OCR 담당(김도현)** 만 켜면 된다.
-
-```
-npm run setup:ocr
-```
+설치 전에는 **가짜 OCR(Mock)** — 어떤 사진을 올려도 고정 샘플이 채워진다. 화면·API 개발은 이걸로 충분.
+실제 인식은 **더블클릭 실행 파일이 물어보고 설치**한다 (명령어를 칠 필요 없음)
+- **2번 팀 공용 서버**: 실제 OCR이 없으면 켤 때마다 물어본다 (서버는 실제 인식이 핵심)
+- **1번 개인 로컬**: 처음 한 번만 물어본다. `아니요`면 기억해서 다시 안 물음 (`.tools/ocr-skip.txt` — 지우면 다시 물어봄)
+- 언제든: 메뉴 **3번** (터미널은 `npm run setup:ocr`)
 - 하는 일: OCR 패키지 설치(약 300MB, 몇 분) → 모델 파일 받기(약 25MB, `.tools/paddlex`) → 시험 이미지로 자가 진단 → `.env`의 `OCR_ENGINE`을 `paddle`로 변경
-- 되는 PC: **Windows(64비트) / Apple Silicon Mac**, Python 3.12·3.13. Intel Mac·ARM 윈도우는 설치 파일이 없어서 Mock으로 개발
+- 되는 PC: **Windows(64비트) / Apple Silicon Mac**, Python 3.12·3.13. Intel Mac·ARM 윈도우는 설치 파일이 없어서 Mock으로 개발 (메뉴에 `이 PC는 지원 안 됨`)
 - Windows는 **Microsoft Visual C++ 재배포 가능 패키지(x64)** 가 있어야 한다 (PaddleOCR 일부가 이 패키지의 DLL을 씀).
-  없으면 setup:ocr가 먼저 알려줌 → https://aka.ms/vc14/vc_redist.x64.exe 받아서 설치 후 다시 `npm run setup:ocr`
+  없으면 **물어보고 Microsoft 공식 파일을 받아 설치**한다 → 관리자 확인 창(사용자 계정 컨트롤)에서 `예` 한 번.
+  받은 파일의 Microsoft 서명을 확인한 뒤에만 실행. 직접 설치하려면 https://aka.ms/vc14/vc_redist.x64.exe
+- 설치에 실패해도 실행은 계속된다 (Enter를 누르면 OCR 없이 켜짐) → 실패 메시지를 캡처해서 공유
 - 서버를 켜면 창에 `인식(OCR): 실제 OCR(PaddleOCR) 사용 중`이 뜬다 (개발 화면은 맨 위 표시줄에 OCR 상태)
-- `.env`에 `OCR_ENGINE=paddle`만 적어둬도 더블클릭 실행(1번·2번 모두)이 필요하면 알아서 설치한다
+- `.env`에 `OCR_ENGINE=paddle`만 적어둬도 더블클릭 실행(1번·2번 모두)이 물어보고 설치한다
 - 끄기: `.env`의 `OCR_ENGINE=mock`
 - 속도: 한 장에 약 2~5초 (2코어 테스트 PC 기준. 노트북은 보통 더 빠름). 여러 명이 동시에 올리면 한 장씩 차례로 처리
 - 인식에 실패해도(모델 오류 등) 업로드는 되고 "직접 입력"으로 처리된다
@@ -219,7 +227,7 @@ npm run ocr:eval -- --refresh   # 전처리·엔진 설정을 바꿨을 때 (OCR
 
 ```
 .
-├── start-windows.bat         더블클릭 실행 (Windows) — 1) 개인 로컬 / 2) 팀 공용 서버 고르기
+├── start-windows.bat         더블클릭 실행 (Windows) — 1) 개인 로컬 / 2) 팀 공용 서버 / 3) 실제 OCR 설치 고르기
 ├── start-mac.command         더블클릭 실행 (Mac) — 위와 같음
 ├── server-data/              공용 서버의 DB·영수증 사진·백업 (git 제외, 서버 PC에만 생김)
 ├── .tools/                   자동으로 내려받는 도구·모델 — Node.js·Python(없을 때), cloudflared, PaddleOCR 모델 (git 제외)
@@ -266,7 +274,7 @@ npm run ocr:eval -- --refresh   # 전처리·엔진 설정을 바꿨을 때 (OCR
 - `classify/` — 4단계 완료: 업로드 때 품목 자동 분류(`receipts/intake.py`), 제출 때 고친 품목 학습. 기본 키워드는 `classify/defaults.py` — 실제 영수증에서 미분류로 남는 품목을 보고 추가 (`tests/test_classify.py`에 사례도 같이). `settlement/` — 5단계 완료: 계산은 `settlement/engine.py`(순수 함수, `tests/test_settlement_engine.py`), API는 `api/v1/settlement.py`·`expenses.py`(승인·반려·환급). 규칙을 바꾸면 테스트부터. `reports/` — 6단계: 기간별 리포트 계산(`summary.py`)·엑셀(`excel.py`), 중복 감지는 `receipts/duplicates.py`·`fingerprint.py`
 
 ### 김도현 — DB · OCR · 데이터셋
-- **먼저 `npm run setup:ocr`** (위 "실제 OCR"). 엔진은 `backend/app/ocr/paddle.py`(설정 근거 주석), 전처리는 `preprocess.py`
+- **먼저 실제 OCR 설치** (더블클릭 → 3번 또는 `npm run setup:ocr`, 위 "실제 OCR"). 엔진은 `backend/app/ocr/paddle.py`(설정 근거 주석), 전처리는 `preprocess.py`
   - 버전은 `backend/requirements-ocr.txt`에 고정 (paddlepaddle 3.3.1 / paddleocr 3.7.0). 올리려면 옵션·결과 모양을 다시 확인하고 점수 비교
 - **지금 제일 중요한 일: 실제 영수증 데이터** — 지금 점수는 직접 만든 시험 영수증 기준이라 실제 정확도는 아직 모름
   - 업종 섞어서 20~30장 + 정답 라벨 → `npm run ocr:eval` 로 첫 점수 (형식·팁: `dataset/README.md`)
@@ -308,6 +316,7 @@ npm run ocr:eval -- --refresh   # 전처리·엔진 설정을 바꿨을 때 (OCR
 | 증상 | 해결 |
 |---|---|
 | `npm : 이 시스템에서 스크립트를 실행할 수 없으므로...` | 위 설치 3번 (`Set-ExecutionPolicy ...`) |
+| 실행 창에 `Download it now? [Y/n]` | Node.js가 없어서 받을지 묻는 것 (.bat이라 영어). Enter나 `Y` → 받기, `N` → 그만 |
 | 실행 창에 `Could not download Node.js` / `휴대용 Python을 설치하지 못했어요` | 인터넷 연결 확인 후 다시 실행. 계속 안 되면 nodejs.org(24 LTS)·python.org(3.13)에서 직접 설치하고 **터미널을 새로 연 뒤** 다시 실행 |
 | 실행 창에 `curl.exe or tar.exe is missing` | Windows 10 1803 이전 버전. nodejs.org에서 Node.js 24 LTS를 직접 설치 |
 | setup에서 `Node.js ... 22.22 이상이 필요합니다` | 터미널에서 직접 실행한 경우. 더블클릭 실행 파일을 쓰거나 nodejs.org에서 24 LTS 설치 |
@@ -317,11 +326,12 @@ npm run ocr:eval -- --refresh   # 전처리·엔진 설정을 바꿨을 때 (OCR
 | (Windows) 실행 창 안을 클릭했더니 서버가 멈춘 것 같음 | 창이 '선택 모드'로 바뀐 것 → `Esc`를 누르면 다시 진행 |
 | 화면 위 표시줄이 `연결 실패` | 터미널의 `[api]` 로그에 에러가 있는지 확인 |
 | 다른 PC·폰에서 공용 서버 주소가 안 열림 | ① 같은 와이파이인지 ② 서버 창이 켜져 있는지 ③ Windows 보안 → 방화벽 및 네트워크 보호 → 방화벽에서 앱 허용 → `python.exe`의 '개인' 체크 ④ 설정 → 네트워크 및 인터넷 → Wi-Fi에서 네트워크 프로필을 '개인'으로 ⑤ 학교 와이파이면 노트북 핫스팟으로 |
-| `Microsoft Visual C++ 재배포 가능 패키지(x64)가 없어서` 또는 `DLL load failed while importing _pyclipper` | https://aka.ms/vc14/vc_redist.x64.exe 받아서 설치 → `npm run setup:ocr` 다시 (패키지는 다시 안 받고 자가 진단만 함) |
+| `Microsoft Visual C++ 재배포 가능 패키지(x64)가 없어서` 또는 `DLL load failed while importing _pyclipper` | start 파일 → 3번 (물어보면 `예` → 관리자 확인 창 `예`). 거기서도 실패하면 https://aka.ms/vc14/vc_redist.x64.exe 받아서 설치 → 다시 3번 (패키지는 다시 안 받고 자가 진단만 함) |
 | 실행 창에 `[주의] 프로젝트 폴더 위치` | OneDrive 안이거나 경로에 한글이 있음 → 창을 모두 닫고 폴더를 통째로 `C:\dev` 같은 곳으로 옮기기 (설치물·DB·`.env`가 같이 옮겨져서 그대로 실행됨) |
-| `npm run setup:ocr`에서 `이 컴퓨터용 PaddleOCR 설치 파일이 없어요` | Intel Mac·ARM 윈도우. 이 PC는 `OCR_ENGINE=mock`으로 개발하고 실제 인식은 공용 서버 PC에서 |
-| 사진을 올려도 `행복마트 테스트점` 같은 고정 내용만 채워짐 | 가짜 OCR(Mock) 상태. 서버 창의 `인식(OCR):` 줄이나 브라우저로 `http://127.0.0.1:8080/api/v1/health`의 `ocr` 값 확인 → `mock`이면 서버를 끄고 `npm run setup:ocr` |
-| 서버 창에 `실제 OCR을 켜지 못했어요` | 위쪽 Traceback 확인 → 서버를 끄고 `npm run setup:ocr` 다시. 그동안 업로드는 되고 직접 입력으로 처리됨 |
+| `이 PC는 지원 안 됨` / `이 컴퓨터용 PaddleOCR 설치 파일이 없어요` | Intel Mac·ARM 윈도우. 이 PC는 `OCR_ENGINE=mock`으로 개발하고 실제 인식은 공용 서버 PC에서 |
+| 사진을 올려도 `행복마트 테스트점` 같은 고정 내용만 채워짐 | 가짜 OCR(Mock) 상태. 서버 창의 `인식(OCR):` 줄이나 브라우저로 `http://127.0.0.1:8080/api/v1/health`의 `ocr` 값 확인 → `mock`이면 서버 창을 닫고 start 파일 → 3번 |
+| 서버 창에 `실제 OCR을 켜지 못했어요` / `설치가 안 돼 있어요` | 위쪽 메시지(Traceback) 확인 → 서버 창을 닫고 start 파일 → 3번 다시. 그동안 업로드는 되고 직접 입력으로 처리됨 |
+| 개인 로컬(1번)에서 실제 OCR을 안 물어봄 | 전에 `아니요`라고 답해서 기억한 것 → start 파일 → 3번 (또는 `.tools/ocr-skip.txt` 지우기) |
 | 인식 결과가 엉뚱함 | 사진 문제(흐림·그림자·일부만 찍힘)인지 먼저 확인. 같은 사진을 `dataset/`에 정답과 함께 넣어 `npm run ocr:eval -- -v`로 공유 |
 | 공용 서버 창에 `외부 접속 주소를 만들지 못했어요` | 인터넷 연결 확인. 학교·회사 네트워크가 터널을 막는 경우가 있음 → 핫스팟으로 서버를 다시 켜기. 같은 와이파이 주소는 그대로 됨 |
 | https 주소가 `연결할 수 없음`/에러 | 서버 창이 꺼졌거나 다시 켜서 주소가 바뀐 것 → 서버 창에 뜬 최신 주소로 접속 |

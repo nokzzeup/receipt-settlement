@@ -2,7 +2,7 @@
 //
 // 0) 맨 위에 코드 버전 + .env 의 OCR 설정을 찍는다 (창 캡처 한 장으로 상태를 알 수 있게)
 // 1) 이미 켜져 있으면 접속 주소·OCR 상태만 다시 안내
-// 2) 포트 확인 → 처음이거나 패키지가 바뀌었으면(git pull 등) setup부터 (OCR_ENGINE=paddle 이면 OCR 설치도)
+// 2) 포트 확인 → 빠진 게 있으면(처음 실행, git pull로 패키지가 바뀜, 실제 OCR 없음) 보여주고 물어본 뒤 설치 (prepare.mjs)
 // 3) 화면 빌드(frontend/dist) → 4) 운영 DB 자동 백업 → DB 구조 업데이트
 // 5) 0.0.0.0:포트로 실행 (화면 + API를 포트 하나로) → 같은 와이파이의 다른 PC·폰이 접속할 주소 + OCR 상태 안내
 //    실제 OCR이면 켤 때 모델을 미리 불러오느라 준비가 늦다 → 시간 제한 없이 기다리며 1분마다 안내
@@ -19,16 +19,13 @@ import path from 'node:path'
 import {
   BACKEND,
   FRONTEND,
-  ROOT,
   SERVER_DATA_DIR,
   SERVER_PORT,
   SERVER_PORTS,
   VENV_PYTHON,
   checkOcrStatus,
   ensurePortsFree,
-  isOcrSetupNeeded,
   isServerRunning,
-  isSetupUpToDate,
   lanAddresses,
   ocrEngineSetting,
   openBrowser,
@@ -36,6 +33,7 @@ import {
   runPythonForeground,
   startupSummary,
 } from './lib.mjs'
+import { prepareToRun } from './prepare.mjs'
 import { findTailscale, startFunnel, statusAdvice, tailscaleStatus } from './tailscale.mjs'
 import { ensureCloudflared, startQuickTunnel, tunnelSetting } from './tunnel.mjs'
 
@@ -92,7 +90,7 @@ async function printServerInfo({ elsewhere = false } = {}) {
   console.log('    - 같은 와이파이에서 안 열리면: Windows 방화벽 "허용", 학교 와이파이면 핫스팟으로')
   console.log(`    - 운영 데이터: ${SERVER_DATA_DIR}  (켤 때마다 DB 자동 백업 → server-data/backups)`)
   if (ocr.ocr === 'unavailable') {
-    console.log('\n[주의] 실제 OCR이 꺼진 채로 켜졌어요 → 서버를 끄고 npm run setup:ocr 를 다시 실행해 보세요.')
+    console.log('\n[주의] 실제 OCR이 꺼진 채로 켜졌어요 → 서버 창을 닫고 start 파일을 다시 열어 3번(실제 OCR 설치)을 해보세요.')
     console.log('       그래도 안 되면 이 창을 맨 위부터 캡처해서 보내주세요.')
   }
 }
@@ -230,24 +228,7 @@ if (await isServerRunning()) {
 }
 
 await ensurePortsFree(SERVER_PORTS)
-
-if (!isSetupUpToDate()) {
-  step(
-    '처음 실행이거나 패키지가 바뀌어서 준비(setup)부터 합니다. 몇 분 걸릴 수 있어요.',
-    process.execPath,
-    [path.join(ROOT, 'scripts', 'setup.mjs')],
-    { cwd: ROOT, env: { ...process.env, SETUP_CALLED_BY_LAUNCHER: '1' } },
-  )
-}
-
-if (isOcrSetupNeeded()) {
-  step(
-    '실제 OCR(OCR_ENGINE=paddle)을 쓰도록 돼 있어서 OCR 설치부터 합니다. 몇 분 걸려요.',
-    process.execPath,
-    [path.join(ROOT, 'scripts', 'setup-ocr.mjs')],
-    { cwd: ROOT, env: { ...process.env, SETUP_CALLED_BY_LAUNCHER: '1' } },
-  )
-}
+await prepareToRun('server')
 
 const vite = path.join(FRONTEND, 'node_modules', 'vite', 'bin', 'vite.js')
 step('[1/3] 화면 빌드 (frontend/dist)', process.execPath, [vite, 'build', '--logLevel', 'warn'], { cwd: FRONTEND })

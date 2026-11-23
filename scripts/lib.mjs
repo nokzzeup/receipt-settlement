@@ -76,20 +76,34 @@ export function writeSetupStamp() {
   writeFileSync(STAMP_FILE, currentSetupStamp())
 }
 
+/**
+ * 기본 준비(setup) 상태
+ * - missing: 파이썬 가상환경이나 npm 패키지가 없음 → 설치 없이는 못 켬 (처음 실행 등)
+ * - outdated: 다 있지만 그 뒤로 패키지 목록이 바뀜 (git pull 등) → 업데이트 필요
+ * - ready: 그대로 켜면 됨
+ */
+export function setupState() {
+  if (!existsSync(VENV_PYTHON)) return 'missing'
+  if (!existsSync(path.join(ROOT, 'node_modules')) || !existsSync(path.join(FRONTEND, 'node_modules'))) return 'missing'
+  try {
+    return readFileSync(STAMP_FILE, 'utf8').trim() === currentSetupStamp() ? 'ready' : 'outdated'
+  } catch {
+    return 'outdated'
+  }
+}
+
 /** setup이 끝났고, 그 뒤로 패키지 목록이 바뀌지 않았는지 */
 export function isSetupUpToDate() {
-  if (!existsSync(VENV_PYTHON)) return false
-  if (!existsSync(path.join(ROOT, 'node_modules')) || !existsSync(path.join(FRONTEND, 'node_modules'))) return false
-  try {
-    return readFileSync(STAMP_FILE, 'utf8').trim() === currentSetupStamp()
-  } catch {
-    return false
-  }
+  return setupState() === 'ready'
 }
 
 // 실제 OCR(PaddleOCR) 설치 상태 — npm run setup:ocr 가 남기는 지문. requirements-ocr.txt 가 바뀌면 다시 설치
 const OCR_REQUIREMENTS = path.join(BACKEND, 'requirements-ocr.txt')
 const OCR_STAMP_FILE = path.join(VENV_DIR, 'ocr-stamp.txt')
+// paddlepaddle 3.3.1 설치 파일(wheel)이 있는 조합 (2026-10-08 PyPI 확인). 나머지(Intel Mac·ARM 윈도우)는 mock만
+export const OCR_PLATFORMS = new Set(['win32-x64', 'darwin-arm64', 'linux-x64'])
+// 1번 개인 로컬에서 "실제 OCR 설치할까요?"에 아니요 → 다음부터 안 물음 (지우면 다시 물음, 메뉴 3번으로 언제든 설치)
+export const OCR_SKIP_FILE = path.join(ROOT, '.tools', 'ocr-skip.txt')
 
 function currentOcrStamp() {
   return createHash('sha256').update(readFileSync(OCR_REQUIREMENTS)).digest('hex')
@@ -99,19 +113,24 @@ export function writeOcrStamp() {
   writeFileSync(OCR_STAMP_FILE, currentOcrStamp())
 }
 
+/**
+ * 실제 OCR 설치 상태 (.env 설정과 별개 — 설치만 보고 판단)
+ * unsupported: 이 PC용 설치 파일 없음 / missing: 설치 안 함 / outdated: requirements-ocr.txt가 바뀜 / installed
+ */
+export function ocrInstallState(platform = `${process.platform}-${process.arch}`) {
+  if (!OCR_PLATFORMS.has(platform)) return 'unsupported'
+  let stamp
+  try {
+    stamp = readFileSync(OCR_STAMP_FILE, 'utf8').trim()
+  } catch {
+    return 'missing'
+  }
+  return stamp === currentOcrStamp() ? 'installed' : 'outdated'
+}
+
 /** .env 의 OCR_ENGINE (mock | paddle) */
 export function ocrEngineSetting() {
   return (readEnvValue('OCR_ENGINE') ?? 'mock').trim().toLowerCase()
-}
-
-/** 실제 OCR을 쓰기로 했는데(OCR_ENGINE=paddle) 설치가 안 됐거나 버전 목록이 바뀌었는지 */
-export function isOcrSetupNeeded() {
-  if (ocrEngineSetting() !== 'paddle') return false
-  try {
-    return readFileSync(OCR_STAMP_FILE, 'utf8').trim() !== currentOcrStamp()
-  } catch {
-    return true
-  }
 }
 
 /** 실행 창 맨 위에 찍는 한 줄: 코드 버전 + .env 의 OCR 설정 → 캡처 한 장으로 어떤 상태인지 알 수 있게 */
@@ -125,12 +144,16 @@ export function startupSummary() {
 const OCR_STATUS_TEXT = {
   paddle: '실제 OCR(PaddleOCR) 사용 중 — 한 장에 몇 초 걸려요',
   pending: '실제 OCR(PaddleOCR) — 첫 업로드 때 모델을 불러와서 첫 장만 10~30초 더 걸려요',
-  mock: '가짜(Mock) — 사진과 상관없이 고정 샘플("행복마트 테스트점")이 채워져요 → 실제 OCR은 서버를 끄고 npm run setup:ocr',
+  mock: '가짜(Mock) — 사진과 상관없이 고정 샘플("행복마트 테스트점")이 채워져요 → 실제 OCR은 창을 닫고 start 파일을 다시 열어 3번',
   unavailable: '[실패] 실제 OCR을 켜지 못했어요 (위쪽 Traceback 참고) — 업로드는 되고, 내용은 직접 입력',
 }
 
-/** 실행 중인 백엔드(/api/v1/health)에 OCR 상태를 물어본다 → { ocr: paddle|pending|mock|unavailable|null, text } */
-export async function checkOcrStatus(baseUrl) {
+/**
+ * 실행 중인 백엔드(/api/v1/health)에 OCR 상태를 물어본다 → { ocr: paddle|pending|mock|unavailable|null, text }
+ * installState: ocrInstallState() (테스트용 인자). 아직 안 불러왔는데(pending) 설치도 안 돼 있으면(설치 실패·거절)
+ * 첫 업로드 때 어차피 실패하므로 처음부터 직접 입력이라고 알린다
+ */
+export async function checkOcrStatus(baseUrl, { installState = ocrInstallState() } = {}) {
   let ocr = null
   try {
     const response = await fetch(`${baseUrl}/api/v1/health`, { signal: AbortSignal.timeout(5000) })
@@ -138,6 +161,12 @@ export async function checkOcrStatus(baseUrl) {
     if (Object.hasOwn(OCR_STATUS_TEXT, body.ocr)) ocr = body.ocr
   } catch {
     // 응답 없음·예전 버전 → 아래 안내
+  }
+  if (ocr === 'pending' && (installState === 'missing' || installState === 'unsupported')) {
+    return {
+      ocr: 'unavailable',
+      text: '[주의] .env 는 실제 OCR인데 이 PC에 설치가 안 돼 있어요 — 업로드는 되고, 내용은 직접 입력 (설치: 창을 닫고 start 파일 메뉴 3번)',
+    }
   }
   const text = ocr
     ? OCR_STATUS_TEXT[ocr]

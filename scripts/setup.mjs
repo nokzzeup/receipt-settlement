@@ -1,6 +1,5 @@
 // npm run setup — 처음 한 번 (git pull로 패키지가 바뀐 뒤에도 다시 실행)
 // .env 생성 → 파이썬 가상환경 + 백엔드 패키지 → DB 생성 → npm 패키지
-import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -12,29 +11,23 @@ import {
   VENV_PYTHON,
   ensurePortsFree,
   fail,
-  isWindows,
   printProjectLocationWarnings,
   run,
   runNpm,
   runPython,
   writeSetupStamp,
 } from './lib.mjs'
-import { PORTABLE_PYTHON_VERSION, ensurePortablePython } from './bootstrap/python.mjs'
-
-// 3.14 이상: 3단계 PaddleOCR(paddlepaddle)가 아직 지원 안 함 / 3.15: pydantic도 미지원
-const SUPPORTED_PYTHON = ['3.13', '3.12']
+import {
+  PORTABLE_PYTHON_VERSION,
+  SUPPORTED_PYTHON,
+  ensurePortablePython,
+  findSystemPython,
+  pythonVersion,
+} from './bootstrap/python.mjs'
 
 let stepNo = 0
 function step(title) {
   console.log(`\n[${++stepNo}/5] ${title}`)
-}
-
-function pythonVersion(command, args = []) {
-  const result = spawnSync(command, [...args, '-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], {
-    encoding: 'utf8',
-  })
-  if (result.error || result.status !== 0) return null
-  return result.stdout.trim()
 }
 
 /**
@@ -42,20 +35,12 @@ function pythonVersion(command, args = []) {
  * SETUP_PYTHON=portable 이면 컴퓨터 Python이 있어도 휴대용을 쓴다 (컴퓨터 Python이 깨졌을 때 등)
  */
 async function findPython() {
-  const unsupported = new Set()
   if (process.env.SETUP_PYTHON !== 'portable') {
-    const candidates = isWindows
-      ? [['py', ['-3.13']], ['py', ['-3.12']], ['python', []], ['python3', []]]
-      : [['python3.13', []], ['python3.12', []], ['python3', []], ['python', []]]
-    for (const [command, args] of candidates) {
-      const version = pythonVersion(command, args)
-      if (!version) continue
-      if (SUPPORTED_PYTHON.includes(version)) return { command, args, version }
-      unsupported.add(version)
-    }
+    const { found, unsupported } = findSystemPython()
+    if (found) return found
     console.log(
-      unsupported.size
-        ? `컴퓨터의 Python(${[...unsupported].join(', ')})은 지원하지 않는 버전이라 휴대용 Python ${PORTABLE_PYTHON_VERSION}을 씁니다.`
+      unsupported.length
+        ? `컴퓨터의 Python(${unsupported.join(', ')})은 지원하지 않는 버전이라 휴대용 Python ${PORTABLE_PYTHON_VERSION}을 씁니다.`
         : `Python 3.13이 없어서 휴대용 Python ${PORTABLE_PYTHON_VERSION}을 씁니다 (컴퓨터에 설치하지 않음).`,
     )
   }
