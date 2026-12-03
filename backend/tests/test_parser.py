@@ -106,7 +106,8 @@ def test_name_and_numbers_on_separate_rows() -> None:
             ]
         )
     )
-    assert fields.items == [ReceiptItem(name="휴지 30롤", quantity=1, unit_price=None, amount=15900)]
+    # 단가 칸이 없어도 수량과 금액을 읽었으면 단가 = 금액 ÷ 수량 (2026-11-28부터 — 화면에서 수량을 고칠 때 금액이 맞게)
+    assert fields.items == [ReceiptItem(name="휴지 30롤", quantity=1, unit_price=15900, amount=15900)]
     assert fields.paid_at == datetime(2026, 9, 30, 11, 0, tzinfo=KST)
 
 

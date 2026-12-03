@@ -39,7 +39,7 @@ cd receipt-settlement
 ```
 - (Windows) **OneDrive 안(바탕 화면·문서가 OneDrive로 동기화되는 PC가 많음)이나 한글이 들어간 경로는 피하기** →
   `C:\dev` 같은 곳에서 받기 (`mkdir C:\dev` → `cd C:\dev` → 위 명령). OneDrive는 설치 파일 수만 개(약 2GB)를 계속 동기화하고,
-  한글 경로는 일부 도구(PaddleOCR 등)가 못 여는 경우가 있음. 이런 위치면 실행 창에 `[주의] 프로젝트 폴더 위치`가 뜬다
+  한글 경로는 Windows에서 일부 C++ 도구가 파일을 못 여는 경우가 있음(실제 OCR 모델은 그래서 자동으로 영문 경로에 따로 받음). 이런 위치면 실행 창에 `[주의] 프로젝트 폴더 위치`가 뜬다
 
 **4. 실행** — 아래 "매일: 실행"과 같음. 처음 한 번은 빠진 것(Node.js·Python, 파이썬 가상환경·패키지·DB·프론트 패키지, 실제 OCR)을
 **목록으로 보여주고 물어본 뒤** 설치하느라 몇 분 걸린다. Enter만 누르면 되고, 묻는 건 맨 앞에서 끝나니 그다음엔 자리를 비워도 된다.
@@ -200,7 +200,7 @@ git push                       # 거절되면 git pull 후 다시 push
 - **2번 팀 공용 서버**: 실제 OCR이 없으면 켤 때마다 물어본다 (서버는 실제 인식이 핵심)
 - **1번 개인 로컬**: 처음 한 번만 물어본다. `아니요`면 기억해서 다시 안 물음 (`.tools/ocr-skip.txt` — 지우면 다시 물어봄)
 - 언제든: 메뉴 **3번** (터미널은 `npm run setup:ocr`)
-- 하는 일: OCR 패키지 설치(약 300MB, 몇 분) → 모델 파일 받기(약 25MB, `.tools/paddlex`) → 시험 이미지로 자가 진단 → `.env`의 `OCR_ENGINE`을 `paddle`로 변경
+- 하는 일: OCR 패키지 설치(약 300MB, 몇 분) → 모델 파일 받기(약 25MB, `.tools/paddlex` — Windows에서 경로에 한글이 있으면 `%LOCALAPPDATA%\receipt-settlement\paddlex`) → 시험 이미지로 자가 진단 → `.env`의 `OCR_ENGINE`을 `paddle`로 변경
 - 되는 PC: **Windows(64비트) / Apple Silicon Mac**, Python 3.12·3.13. Intel Mac·ARM 윈도우는 설치 파일이 없어서 Mock으로 개발 (메뉴에 `이 PC는 지원 안 됨`)
 - Windows는 **Microsoft Visual C++ 재배포 가능 패키지(x64)** 가 있어야 한다 (PaddleOCR 일부가 이 패키지의 DLL을 씀).
   없으면 **물어보고 Microsoft 공식 파일을 받아 설치**한다 → 관리자 확인 창(사용자 계정 컨트롤)에서 `예` 한 번.
@@ -327,7 +327,8 @@ npm run ocr:eval -- --refresh   # 전처리·엔진 설정을 바꿨을 때 (OCR
 | 화면 위 표시줄이 `연결 실패` | 터미널의 `[api]` 로그에 에러가 있는지 확인 |
 | 다른 PC·폰에서 공용 서버 주소가 안 열림 | ① 같은 와이파이인지 ② 서버 창이 켜져 있는지 ③ Windows 보안 → 방화벽 및 네트워크 보호 → 방화벽에서 앱 허용 → `python.exe`의 '개인' 체크 ④ 설정 → 네트워크 및 인터넷 → Wi-Fi에서 네트워크 프로필을 '개인'으로 ⑤ 학교 와이파이면 노트북 핫스팟으로 |
 | `Microsoft Visual C++ 재배포 가능 패키지(x64)가 없어서` 또는 `DLL load failed while importing _pyclipper` | start 파일 → 3번 (물어보면 `예` → 관리자 확인 창 `예`). 거기서도 실패하면 https://aka.ms/vc14/vc_redist.x64.exe 받아서 설치 → 다시 3번 (패키지는 다시 안 받고 자가 진단만 함) |
-| 실행 창에 `[주의] 프로젝트 폴더 위치` | OneDrive 안이거나 경로에 한글이 있음 → 창을 모두 닫고 폴더를 통째로 `C:\dev` 같은 곳으로 옮기기 (설치물·DB·`.env`가 같이 옮겨져서 그대로 실행됨) |
+| 실제 OCR 자가 진단에서 `parse_error.101 ... attempting to parse an empty input` | 프로젝트 경로에 한글(예: `OneDrive\바탕 화면`)이 있어서 Paddle이 모델 파일을 못 읽은 것. 최신 코드는 모델을 영문 경로(`%LOCALAPPDATA%\receipt-settlement\paddlex`)에 받음 → 코드를 새로 받고 start 파일 → 3번. 또는 폴더를 통째로 `C:\dev`로 옮기기 |
+| 실행 창에 `[주의] 프로젝트 폴더 위치` | OneDrive 안이거나 경로에 한글이 있음 → 창을 모두 닫고 폴더를 통째로 `C:\dev` 같은 곳으로 옮기기 (DB·`.env`는 같이 옮겨짐. 휴대용 Python을 쓰던 PC는 파이썬 환경이 깨져서 켤 때 다시 설치할지 물어봄 → `예`) |
 | `이 PC는 지원 안 됨` / `이 컴퓨터용 PaddleOCR 설치 파일이 없어요` | Intel Mac·ARM 윈도우. 이 PC는 `OCR_ENGINE=mock`으로 개발하고 실제 인식은 공용 서버 PC에서 |
 | 사진을 올려도 `행복마트 테스트점` 같은 고정 내용만 채워짐 | 가짜 OCR(Mock) 상태. 서버 창의 `인식(OCR):` 줄이나 브라우저로 `http://127.0.0.1:8080/api/v1/health`의 `ocr` 값 확인 → `mock`이면 서버 창을 닫고 start 파일 → 3번 |
 | 서버 창에 `실제 OCR을 켜지 못했어요` / `설치가 안 돼 있어요` | 위쪽 메시지(Traceback) 확인 → 서버 창을 닫고 start 파일 → 3번 다시. 그동안 업로드는 되고 직접 입력으로 처리됨 |
