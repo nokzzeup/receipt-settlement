@@ -99,7 +99,13 @@ def create_draft_expense(
             total_amount=fields.total_amount,
         )
         # 품목 → 계정과목 자동 분류. 못 고른 품목은 미분류(None) → 확인 화면에서 사용자가 고름
-        category_ids = classify_names(db, uploader.organization_id, [i.name for i in fields.items])
+        category_ids = classify_names(
+            db,
+            uploader.organization_id,
+            [i.name for i in fields.items],
+            amounts=[i.amount for i in fields.items],
+            store_name=fields.store_name,
+        )
         expense = Expense(
             organization_id=uploader.organization_id,
             receipt=receipt,

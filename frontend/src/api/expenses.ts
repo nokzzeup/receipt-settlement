@@ -6,7 +6,8 @@ import type { ExpenseDetail, ExpenseUpdate } from './types'
 export const expenseKeys = {
   list: (orgId: number) => ['orgs', orgId, 'expenses'] as const,
   detail: (orgId: number, expenseId: number) => ['orgs', orgId, 'expenses', expenseId] as const,
-  image: (orgId: number, expenseId: number) => ['orgs', orgId, 'expenses', expenseId, 'image'] as const,
+  // version = 영수증 올린 시각. 지운 지출 번호를 새 지출이 다시 쓰면(SQLite) 예전 사진을 보여주지 않게
+  image: (orgId: number, expenseId: number, version: string) => ['orgs', orgId, 'expenses', expenseId, 'image', version] as const,
 }
 
 const pathOf = (orgId: number, expenseId: number) => ({ path: { org_id: orgId, expense_id: expenseId } })
@@ -144,14 +145,15 @@ export function useExpenseAction(orgId: number, expenseId: number) {
  * 영수증 원본 이미지 → 화면에 쓸 임시 주소(blob:). <img src>로는 로그인 토큰을 못 보내서
  * 토큰을 붙여 받은 뒤 임시 주소로 바꿔 쓴다. 임시 주소 해제는 queryClient.ts가 캐시에서 빠질 때 처리.
  */
-export function useReceiptImage(orgId: number, expenseId: number) {
+export function useReceiptImage(orgId: number, expenseId: number, version: string) {
   return useQuery({
-    queryKey: expenseKeys.image(orgId, expenseId),
+    queryKey: expenseKeys.image(orgId, expenseId, version),
     queryFn: async () => {
       const blob = unwrap(
         await api.GET('/api/v1/orgs/{org_id}/expenses/{expense_id}/image', {
           params: pathOf(orgId, expenseId),
           parseAs: 'blob',
+          cache: 'no-cache', // 예전 응답(max-age 하루)이 브라우저에 남아 있어도 서버에 확인하고 받음
         }),
       ) as Blob
       return { url: URL.createObjectURL(blob) }

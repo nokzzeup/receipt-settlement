@@ -82,8 +82,24 @@ export function writeSetupStamp() {
  * - outdated: 다 있지만 그 뒤로 패키지 목록이 바뀜 (git pull 등) → 업데이트 필요
  * - ready: 그대로 켜면 됨
  */
+/**
+ * 가상환경을 만든 Python(pyvenv.cfg의 home)이 아직 있는지. 폴더를 통째로 옮기면 휴대용 Python(.tools/python)으로 만든
+ * 가상환경은 home이 옛 위치라서 깨짐(Windows는 Scripts\python.exe 파일은 있는데 실행이 안 됨) → 'missing'으로 보고 다시 설치.
+ * setup은 실행 안 되는 가상환경을 지우고 새로 만든다
+ */
+export function venvBaseExists(venvDir = VENV_DIR) {
+  let config
+  try {
+    config = readFileSync(path.join(venvDir, 'pyvenv.cfg'), 'utf8')
+  } catch {
+    return true // 여기서 판단 안 함 (setup이 다시 만듦)
+  }
+  const home = config.match(/^home\s*=\s*(.+)$/m)?.[1].trim()
+  return !home || existsSync(home)
+}
+
 export function setupState() {
-  if (!existsSync(VENV_PYTHON)) return 'missing'
+  if (!existsSync(VENV_PYTHON) || !venvBaseExists()) return 'missing'
   if (!existsSync(path.join(ROOT, 'node_modules')) || !existsSync(path.join(FRONTEND, 'node_modules'))) return 'missing'
   try {
     return readFileSync(STAMP_FILE, 'utf8').trim() === currentSetupStamp() ? 'ready' : 'outdated'
@@ -178,7 +194,8 @@ export async function checkOcrStatus(baseUrl, { installState = ocrInstallState()
  * Windows에서 문제가 되는 프로젝트 폴더 위치 → 안내 문구 목록 (문제 없으면 빈 목록)
  * - OneDrive 안: 바탕 화면·문서가 OneDrive로 동기화되는 PC가 많음. 설치 파일 수만 개(약 2GB)를 계속 올리고,
  *   동기화 중 파일 잠김으로 설치·실행이 실패할 수 있음 (2026-10-08 팀 노트북이 OneDrive\바탕 화면)
- * - 영문이 아닌 글자: Windows에서 일부 C++ 도구(PaddleOCR 등)가 이런 경로의 파일을 못 여는 사례가 있음 (예방 차원 안내)
+ * - 영문이 아닌 글자: Windows에서 C++ 도구가 이런 경로의 파일을 못 여는 경우가 있음. PaddleOCR 모델 로드는 실제로 실패함
+ *   (2026-11-24) → 모델만 영문 경로에 받게 고침(backend/app/ocr/paddle.py model_cache_dir). 나머지는 예방 차원 안내
  */
 export function locationProblems(root = ROOT, env = process.env, windows = isWindows) {
   if (!windows) return []
@@ -189,7 +206,7 @@ export function locationProblems(root = ROOT, env = process.env, windows = isWin
     problems.push('OneDrive 안이에요 → 설치 파일 수만 개(약 2GB)가 클라우드로 동기화되고, 동기화 중 파일이 잠겨 설치·실행이 실패할 수 있어요')
   }
   if (/[^\x20-\x7e]/.test(root)) {
-    problems.push('경로에 한글 등 영문이 아닌 글자가 있어요 → 일부 도구(특히 PaddleOCR)가 이런 경로의 파일을 못 여는 경우가 있어요')
+    problems.push('경로에 한글 등 영문이 아닌 글자가 있어요 → Windows에선 일부 C++ 프로그램이 이런 경로의 파일을 못 열어요 (실제 OCR 모델은 자동으로 영문 경로에 따로 받음)')
   }
   return problems
 }
@@ -200,7 +217,7 @@ export function printProjectLocationWarnings() {
   console.log(`\n[주의] 프로젝트 폴더 위치: ${ROOT}`)
   for (const problem of problems) console.log(`       - ${problem}`)
   console.log('       → 창을 모두 닫고 폴더를 통째로 C:\\dev 처럼 OneDrive 밖의 영문 경로로 옮기는 걸 권장해요')
-  console.log('         (설치물·DB·.env 가 같이 옮겨져서 그대로 실행됨. 바탕 화면엔 start 파일 바로 가기를 두면 편해요)')
+  console.log('         (DB·.env 는 같이 옮겨져요. 파이썬 환경이 깨졌으면 켤 때 다시 설치할지 물어봐요. 바탕 화면엔 start 파일 바로 가기를 두면 편해요)')
 }
 
 /** 이 폴더 코드의 커밋 번호(앞 7자리). git 프로그램 없이 .git 폴더를 직접 읽는다. 모르면 null */

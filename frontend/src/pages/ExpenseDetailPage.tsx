@@ -126,7 +126,7 @@ function ExpenseReadOnly({ orgId, expense, categories }: ReadOnlyProps) {
       <DuplicateWarning orgId={orgId} duplicates={expense.duplicates} editable={false} />
 
       <section className="card receipt-fields anim-rise" style={stagger(1)} aria-label="영수증 정보">
-        <ReceiptThumb orgId={orgId} expenseId={expense.id} />
+        <ReceiptThumb orgId={orgId} expenseId={expense.id} version={expense.receipt.uploaded_at} />
         <dl className="receipt-fields__inputs">
           <div className="field">
             <dt className="field__label">가게</dt>
