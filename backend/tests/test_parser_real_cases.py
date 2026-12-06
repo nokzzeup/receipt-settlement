@@ -265,3 +265,34 @@ def test_quantity_subtotal_misread_is_not_total() -> None:  # (54) '합계수량
     )
     assert fields.total_amount == 3680
     assert [i.amount for i in fields.items] == [1500, 3200, -700, -320]
+
+
+# ---------- 2026-12-03 팀 재시험 ----------
+
+
+def test_department_store_generic_venue_is_not_store_name() -> None:  # (22) 로고 '롯데'를 못 읽어 '백화점 본점'만 남음
+    rows = ("나이키 스포츠", "FAN", "백화점 본점|백화점", "LOTTE DEPARTMENT STOAR", "롯데쇼핑(주) 본점", ("더고기일반미", "1", "6,000"))
+    assert parse(receipt(*rows)).store_name == "롯데쇼핑(주) 본점"
+
+
+def test_quantity_read_as_ge_and_name_on_row_above() -> None:  # (45) '16개'를 '16.게'·'15게'로 읽음, 이름은 윗줄
+    fields = parse(
+        receipt(
+            "000001 A01 숙성삼겹살",
+            ("19,000", "16.게", "0", "304,000"),
+            "000002 A02 숙성목살",
+            ("19,000", "15게", "0", "285,000"),
+            ("합", "계", "589,000"),
+        )
+    )
+    assert fields.items == [item("숙성삼겹살", 304000, 16, 19000), item("숙성목살", 285000, 15, 19000)]
+
+
+def test_price_and_code_only_row_takes_name_from_row_above() -> None:  # (45) '7,000 000039 2 0 14,000'
+    fields = parse(receipt("C04 물냉면", ("7,000 000039", "2", "0", "14,000"), ("합", "계", "14,000")))
+    assert fields.items == [item("물냉면", 14000, 2, 7000)]
+
+
+def test_noise_letter_after_quantity_word() -> None:  # (45) '19,000 15게 D 285,000' — 할인 칸 0을 D로 읽음
+    fields = parse(receipt("000002 A02 숙성목살", ("19,000", "15게", "D", "285,000"), ("합", "계", "285,000")))
+    assert fields.items == [item("숙성목살", 285000, 15, 19000)]

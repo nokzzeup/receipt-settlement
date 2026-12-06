@@ -4,8 +4,8 @@ import { useReceiptImage } from '../api/expenses'
 import { Icon } from './Icon'
 
 /** 영수증 원본 사진 작은 썸네일. 누르면 화면 가득 크게 (다시 누르거나 Esc로 닫기) */
-export function ReceiptThumb({ orgId, expenseId }: { orgId: number; expenseId: number }) {
-  const image = useReceiptImage(orgId, expenseId)
+export function ReceiptThumb({ orgId, expenseId, version }: { orgId: number; expenseId: number; version: string }) {
+  const image = useReceiptImage(orgId, expenseId, version)
   const [zoomed, setZoomed] = useState(false)
 
   useEffect(() => {

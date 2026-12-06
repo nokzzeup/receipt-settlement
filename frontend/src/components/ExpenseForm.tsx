@@ -138,6 +138,8 @@ export function ExpenseForm({ orgId, expense, onSubmitted }: Props) {
   const [sheet, setSheet] = useState<{ key: string; open: boolean } | null>(null)
   // 방금 계정을 고른 품목 → 칩이 톡 튀어나옴
   const [popped, setPopped] = useState<string | null>(null)
+  // 계정 고르기 창에서 '계정 없는 다른 품목도 같이' — 자동 분류가 못 잡은 품목을 한 번에 정하기
+  const [applyRest, setApplyRest] = useState(false)
   // 제출 막힘 → 해당 품목이 좌우로 흔들림 (다시 막히면 이름을 바꿔 처음부터)
   const [shake, setShake] = useState<{ keys: string[]; flip: boolean }>({ keys: [], flip: false })
 
@@ -172,7 +174,13 @@ export function ExpenseForm({ orgId, expense, onSubmitted }: Props) {
 
   function chooseCategory(categoryId: string) {
     if (!sheet) return
-    updateItem(sheet.key, { categoryId })
+    const together = new Set(applyRest && categoryId ? otherUncategorized.map((item) => item.key) : [])
+    setState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.key === sheet.key || together.has(item.key) ? { ...item, categoryId } : item,
+      ),
+    }))
     setPopped(sheet.key)
     setSheet({ ...sheet, open: false })
     setFormError(null)
@@ -258,6 +266,7 @@ export function ExpenseForm({ orgId, expense, onSubmitted }: Props) {
 
   const isRejected = expense.status === 'REJECTED'
   const sheetItem = sheet ? state.items.find((item) => item.key === sheet.key) : undefined
+  const otherUncategorized = uncategorized.filter((item) => item.key !== sheet?.key)
   const autoCount = state.items.filter(isAuto).length
   const message = formError ?? (serverError ? errorMessage(serverError) : null)
 
@@ -289,7 +298,7 @@ export function ExpenseForm({ orgId, expense, onSubmitted }: Props) {
       <DuplicateWarning orgId={orgId} duplicates={expense.duplicates} editable />
 
       <section className="card receipt-fields anim-rise" style={stagger(1)} aria-label="영수증 정보">
-        <ReceiptThumb orgId={orgId} expenseId={expense.id} />
+        <ReceiptThumb orgId={orgId} expenseId={expense.id} version={expense.receipt.uploaded_at} />
         <div className="receipt-fields__inputs">
           <label className="field">
             <span className="field__label">가게</span>
@@ -507,11 +516,25 @@ export function ExpenseForm({ orgId, expense, onSubmitted }: Props) {
             </button>
           )}
         </div>
+        {otherUncategorized.length > 0 && (categories.data?.length ?? 0) > 0 && (
+          <button
+            type="button"
+            className="chip-option press"
+            style={{ marginTop: 12 }}
+            aria-pressed={applyRest}
+            onClick={() => setApplyRest((on) => !on)}
+          >
+            <span className="tile tile--sm tile--round">
+              <Icon name={applyRest ? 'check' : 'plus'} size={16} />
+            </span>
+            계정 없는 다른 품목 {otherUncategorized.length}개도 같이
+          </button>
+        )}
         {categories.data?.length === 0 ? (
           <p className="caption">계정과목이 없어요. 총무가 설정에서 추가할 수 있어요</p>
         ) : (
           <p className="caption" style={{ marginTop: 14 }}>
-            고른 계정은 제출할 때 기억해 뒀다가, 다음에 같은 품목이 나오면 자동으로 골라줘요
+            고른 계정은 저장할 때 기억해 뒀다가, 다음에 같은 품목이 나오면 자동으로 골라줘요
           </p>
         )}
       </BottomSheet>

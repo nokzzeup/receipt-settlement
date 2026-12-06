@@ -137,7 +137,7 @@ def test_upload_classifies_items_automatically(client: TestClient, org: dict) ->
     ]
 
 
-def test_corrections_are_learned_on_submit_only(client: TestClient, org: dict, db_session: Session) -> None:
+def test_corrections_are_learned_on_save_and_counted_on_submit(client: TestClient, org: dict, db_session: Session) -> None:
     c, owner, org_id = org["categories"], org["owner"], org["id"]
     expense = upload_receipt(client, owner, org_id).json()
     items = [
@@ -153,8 +153,11 @@ def test_corrections_are_learned_on_submit_only(client: TestClient, org: dict, d
         rows = db_session.scalars(select(MappingRule).where(MappingRule.organization_id == org_id))
         return sorted((r.keyword, r.category_id, r.hit_count) for r in rows)
 
-    # 임시 저장만으로는 안 배움 (여러 번 저장해도 횟수가 안 부풀게)
-    assert rules() == []
+    # 임시 저장 때도 규칙을 만들어 바로 다음 영수증에 반영 — 횟수는 제출 때만 센다 (여러 번 저장해도 안 부풀게)
+    assert rules() == [("생수", c["기타"], 0)]
+    client.put(target, json=_put_body(expense, items), headers=owner)
+    assert rules() == [("생수", c["기타"], 0)]
+    assert _items(upload_receipt(client, owner, org_id).json())[0] == ("생수 2L", c["기타"], "AUTO")
     assert client.post(f"{target}/submit", headers=owner).status_code == 200
     # 고친 품목만 규칙이 됨. 자동 분류를 그대로 둔 품목은 저장 안 함
     assert rules() == [("생수", c["기타"], 1)]
@@ -182,3 +185,60 @@ def test_deleting_category_removes_its_rules(client: TestClient, org: dict, db_s
     assert client.delete(f"{ORGS}/{org_id}/categories/{extra['id']}", headers=owner).status_code == 204
     assert db_session.scalars(select(MappingRule).where(MappingRule.organization_id == org_id)).all() == []
     assert _items(upload_receipt(client, owner, org_id).json())[0][1] == org["categories"]["간식·음료"]
+
+
+# ---------- 2026-12-07 자동 배정 보강 (시험 영수증 54장에서 품목 28%만 자동 배정) ----------
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("숙성목살", FOOD),
+        ("항정살", FOOD),
+        ("육회", FOOD),
+        ("계란찜", FOOD),
+        ("묵은지뚝배기", FOOD),
+        ("대파1단", FOOD),
+        ("스팸 340G", FOOD),
+        ("테라", SNACK),
+        ("진로이즈백", SNACK),
+        ("새콤달콤풍선껌", SNACK),
+        ("컵얼음180g", SNACK),
+        ("방울토마토", SNACK),
+        ("농심 포스틱 84g", SNACK),
+        ("샴푸", SUPPLIES),
+        ("쇼핑백", SUPPLIES),
+        ("코카콜라 오리지널", SNACK),  # '오리'(고기)로 잘못 가지 않게
+    ],
+)
+def test_more_default_keywords(name: str, expected: int) -> None:
+    assert Classifier(DEFAULTS).classify(name) == expected
+
+
+def test_store_type_fills_items_without_keyword() -> None:
+    classifier = Classifier(DEFAULTS)
+    assert classifier.classify("모르는메뉴", store_name="숙성고기 역삼직영점") == FOOD
+    assert classifier.classify("모르는상품", store_name="GS25 마들역점") == SNACK
+    assert classifier.classify("모르는상품", store_name="emart24 성수점") == SNACK  # 이마트24는 편의점
+    assert classifier.classify("모르는상품", store_name="다이소 강남점") == SUPPLIES
+    assert classifier.classify("모르는상품", store_name="이마트 성수점") is None  # 마트는 종류가 섞여서 안 씀
+    assert classifier.classify("모르는상품", store_name="롯데쇼핑(주) 본점") is None
+    assert classifier.classify("모르는상품") is None
+
+
+def test_drinks_at_restaurant_are_meal() -> None:  # 식당에서 시킨 콜라·소주는 식비
+    classifier = Classifier(DEFAULTS)
+    assert classifier.classify("콜라", store_name="역삼 고깃집") == FOOD
+    assert classifier.classify("콜라", store_name="스타벅스 역삼점") == SNACK
+    assert classifier.classify("A4용지", store_name="역삼 고깃집") == SUPPLIES  # 식당이어도 비품은 비품
+
+
+def test_learned_rule_beats_store_type() -> None:
+    rules = [LearnedRule(keyword="모르는메뉴", category_id=ETC, hit_count=1)]
+    assert Classifier(DEFAULTS, rules).classify("모르는메뉴", store_name="역삼 고깃집") == ETC
+
+
+def test_discount_row_follows_item_above() -> None:
+    classifier = Classifier(DEFAULTS)
+    items = [("아메리카노", 4500), ("쿠폰할인", -500), ("A4용지", 5000), ("행사", -1000), ("모르는것", 100)]
+    assert classifier.classify_items(items) == [SNACK, SNACK, SUPPLIES, SUPPLIES, None]

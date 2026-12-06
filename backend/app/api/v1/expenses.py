@@ -370,6 +370,8 @@ def update_expense(
     receipt.total_amount = body.total_amount
     expense.payer_membership_id = payer.id
     expense.updated_at = datetime.now(UTC)  # 품목만 바뀌어도 수정 시각이 갱신되게
+    # 고른 계정과목을 바로 규칙으로 (다음 영수증부터 자동 반영). 횟수는 제출 때만 셈
+    learn_from_items(db, org_id, expense.items, count=False)
     db.commit()
     return _detail(db, expense, me)
 
@@ -526,5 +528,6 @@ def get_receipt_image(org_id: int, expense_id: int, me: CurrentMembership, db: D
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "원본 이미지 파일이 없습니다.")
     media_type = MEDIA_TYPES.get(path.suffix.lstrip("."), "application/octet-stream")
-    # 같은 지출의 이미지는 바뀌지 않으므로 브라우저 캐시 허용 (로그인한 본인 브라우저에만)
-    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, max-age=86400"})
+    # 브라우저 캐시는 쓰되 매번 서버에 확인 (no-cache). SQLite는 지운 마지막 번호를 다시 써서
+    # 지출을 지우고 새로 올리면 주소가 같아짐 → max-age로 두면 지운 영수증 사진이 보였음 (2026-12-03)
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, no-cache"})

@@ -40,7 +40,7 @@ _NUMBER = re.compile(r"-?(?:[1-9]\d{0,2}(?:[,.]\d{3})+|\d+)")
 _CURRENCY = "₩￦Ww#*\\"
 # 숫자만 있어도 금액이 아닌 것: 0으로 시작하는 4자리 이상(상품코드 000191), 8자리 이상(바코드·승인번호)
 _CODE_NUMBER = re.compile(r"0\d{3,}|\d{8,}")
-_QUANTITY_TOKEN = re.compile(r"(\d{1,3})개")
+_QUANTITY_TOKEN = re.compile(r"(\d{1,3})\.?[개게]")  # '16개' (OCR이 '16.게'·'15게'로도 읽음)
 _SPLIT_THOUSANDS_HEAD = re.compile(r"-?\d{1,3}[,.:;]")  # 쉼표를 마침표·쌍점으로 읽기도 함 (27,000원 → '27:' + '000원')
 _SPLIT_THOUSANDS_TAIL = re.compile(r"\d{3}원?")
 
@@ -207,10 +207,12 @@ _NOT_STORE = (
 _BRANDS = (
     "GS25", "CU", "세븐일레븐", "이마트", "EMART", "홈플러스", "롯데마트", "트레이더스", "TRADERS", "코스트코", "다이소",
     "올리브영", "스타벅스", "STARBUCKS", "투썸", "이디야", "할리스", "HOLLYS", "파리바게뜨", "뚜레쥬르", "배스킨",
-    "BASKIN", "맥도날드", "버거킹", "롯데리아", "신세계", "SHINSEGAE", "백화점", "HYUNDAI", "LOTTE", "갤러리아",
+    "BASKIN", "맥도날드", "버거킹", "롯데", "신세계", "SHINSEGAE", "백화점", "HYUNDAI", "LOTTE", "갤러리아",
 )  # fmt: skip
 _STORE_SUFFIX = re.compile(r"(점|마트|약국|식당|카페|커피|편의점|서점|서적|문고|상회|마켓|베이커리|치킨|피자|분식)$")
 _STORE_SEARCH_ROWS = 8
+# 이 말만 있는 줄은 가게 이름이 아님 (로고 '롯데'를 못 읽어서 '백화점 본점'만 남은 줄 등)
+_GENERIC_VENUE = re.compile(r"백화점|본점|지점|매장|DEPARTMENT|STORE", re.IGNORECASE)
 # "상호: 행복마트" / "[매장명] 행복마트" 처럼 가게 이름을 직접 표시한 줄
 # (표시 뒤에 ':'·괄호·공백이 있어야 함 → "상호저축은행" 같은 이름을 잘못 자르지 않게)
 _STORE_LABEL = re.compile(
@@ -242,6 +244,7 @@ def _find_store_name(rows: list[Row]) -> str | None:
             or "※" in name
             or _DATE.search(name.translate(_DASHES))
             or sum(ch.isalpha() for ch in name) < 2
+            or len(_GENERIC_VENUE.sub("", _compact(name))) < 2
         ):
             continue
         score = 2 * any(brand in upper for brand in _BRANDS) + bool(_STORE_SUFFIX.search(_compact(name)))
@@ -339,7 +342,7 @@ def _after_discount(rows: list[Row], index: int, amount: int) -> tuple[int, int,
 _HEADER_WORDS = ("수량", "단가", "금액", "품명", "상품", "메뉴", "품목")
 _LEADING_INDEX = re.compile(r"^\(?\d{1,3}[).*°'’`\-]?\s+|^0\d{1,2}[).*°'’`\-]?(?=[^\d\s,.])|^[*·•]\s+")
 _LEADING_CODE = re.compile(r"^(?:0\d{3,}|\d{8,}|[A-Z]\d{2,3})\s+")  # 상품코드(000001)·바코드·메뉴코드(A01)
-_CODE_ONLY = re.compile(r"[\d*\-.\s#xX]+|[A-Za-z]?\d{7,}[A-Za-z]?")
+_CODE_ONLY = re.compile(r"[\d*\-.,\s#xX]+|[A-Za-z]?\d{7,}[A-Za-z]?")
 
 
 def _is_header(row: Row) -> bool:
@@ -375,7 +378,9 @@ def _split_numbers(tokens: list[Token]) -> tuple[list[Token], list[int | None]]:
             number = int(quantity.group(1))
         if number is not None:
             values.insert(0, number)
-        elif len(text) == 1 and values and split > 1 and parse_int(tokens[split - 2].text) is not None:
+        elif len(text) == 1 and values and split > 1 and (
+            parse_int(before := tokens[split - 2].text) is not None or _QUANTITY_TOKEN.fullmatch(before)
+        ):
             values.insert(0, None)
         else:
             break
